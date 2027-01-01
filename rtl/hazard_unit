@@ -1,0 +1,30 @@
+module hazard_unit(
+    input [4:0] rs1_ID, rs2_ID,
+    input [4:0] rs1_EX, rs2_EX,
+    input [4:0] rd_EX,
+    input MemRead_EX,
+
+    input [4:0] WB_rd,
+    input WB_we,
+
+    output reg stall,
+    output reg forwardA, forwardB
+);
+
+always @(*) begin
+    stall = 0;
+    forwardA = 0;
+    forwardB = 0;
+
+    if (MemRead_EX &&
+       ((rd_EX == rs1_ID) || (rd_EX == rs2_ID)))
+        stall = 1;
+
+    if (WB_we && WB_rd != 0 && WB_rd == rs1_EX)
+        forwardA = 1;
+
+    if (WB_we && WB_rd != 0 && WB_rd == rs2_EX)
+        forwardB = 1;
+end
+
+endmodule
