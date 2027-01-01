@@ -1,0 +1,69 @@
+`timescale 1ns / 1ps
+
+module pipeline_tb;
+
+reg clk;
+reg reset;
+integer cycle_count;
+
+pipeline_cpu DUT(clk, reset);
+
+// Clock
+always #5 clk = ~clk;
+
+initial begin
+    clk = 0;
+    reset = 1;
+    cycle_count = 0;
+
+    #20 reset = 0;
+end
+
+always @(posedge clk) begin
+    if (!reset) begin
+        cycle_count = cycle_count + 1;
+
+        $display("\n================ CYCLE %0d ================", cycle_count);
+
+        // ================= IF =================
+        $display("---- IF STAGE ----");
+        $display("PC              = %h", DUT.pc_IF);
+        $display("Instruction     = %h", DUT.instr_IF);
+
+        // ================= ID =================
+        $display("---- ID STAGE ----");
+        $display("Instr_ID        = %h", DUT.instr_ID);
+        $display("Rs1             = %0d", DUT.rs1_ID);
+        $display("Rs2             = %0d", DUT.rs2_ID);
+        $display("Rd              = %0d", DUT.rd_ID);
+        $display("Reg1            = %d", DUT.reg1_ID);
+        $display("Reg2            = %d", DUT.reg2_ID);
+        $display("Immediate       = %d", DUT.imm_ID);
+
+        // ================= EX =================
+        $display("---- EX STAGE ----");
+        $display("A_EX            = %d", DUT.A_EX);
+        $display("B_EX            = %d", DUT.B_EX);
+        $display("ALU_result      = %d", DUT.alu_result);
+
+        // ================= WB =================
+        $display("---- WB STAGE ----");
+        $display("WB_data         = %d", DUT.WB_data);
+        $display("WB_rd           = %0d", DUT.WB_rd);
+        $display("WB_we           = %b", DUT.WB_we);
+
+        // ================= FORWARDING =================
+        $display("---- HAZARD ----");
+        $display("ForwardA        = %b", DUT.forwardA);
+        $display("ForwardB        = %b", DUT.forwardB);
+        $display("Stall           = %b", DUT.stall);
+
+        // STOP CONDITION
+        if (cycle_count == 15) begin
+            $display("\nSimulation stopped safely.");
+            $stop;
+        end
+    end
+end
+
+endmodule
