@@ -1,0 +1,26 @@
+module IF_stage(
+    input clk, reset, stall,
+    output reg [31:0] pc,
+    output [31:0] instruction
+);
+
+reg [31:0] imem [0:31];
+
+initial begin
+    imem[0] = 32'h00508113;
+    imem[1] = 32'h00310193;
+    imem[2] = 32'h00310233;
+    imem[3] = 32'h402182b3;
+    imem[4] = 32'h00527333;
+end
+
+assign instruction = imem[pc[6:2]];
+
+always @(posedge clk) begin
+    if (reset)
+        pc <= 0;
+    else if (!stall)
+        pc <= pc + 4;
+end
+
+endmodule
