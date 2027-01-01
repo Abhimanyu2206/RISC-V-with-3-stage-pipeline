@@ -1,0 +1,163 @@
+module pipeline_cpu(
+    input clk,
+    input reset,
+    output [31:0] debug_out
+);
+
+// ================= IF =================
+wire [31:0] instr_IF, pc_IF;
+wire stall;
+
+IF_stage IF(
+    .clk(clk),
+    .reset(reset),
+    .stall(stall),
+    .pc(pc_IF),
+    .instruction(instr_IF)
+);
+
+// ================= IF/ID =================
+reg [31:0] instr_ID, pc_ID;
+
+always @(posedge clk) begin
+    if (reset) begin
+        instr_ID <= 0;
+        pc_ID <= 0;
+    end else if (!stall) begin
+        instr_ID <= instr_IF;
+        pc_ID <= pc_IF;
+    end
+end
+
+// ================= ID =================
+wire [31:0] reg1_ID, reg2_ID, imm_ID;
+wire [4:0] rs1_ID, rs2_ID, rd_ID;
+wire [6:0] opcode_ID;
+wire [2:0] funct3_ID;
+wire [6:0] funct7_ID;
+wire RegWrite_ID, ALUSrc_ID;
+
+wire [31:0] WB_data;
+wire [4:0] WB_rd;
+wire WB_we;
+
+ID_stage ID(
+    .clk(clk),
+    .instruction(instr_ID),
+    .wb_we(WB_we),
+    .wb_rd(WB_rd),
+    .wb_data(WB_data),
+
+    .reg1(reg1_ID),
+    .reg2(reg2_ID),
+    .imm(imm_ID),
+
+    .rs1(rs1_ID),
+    .rs2(rs2_ID),
+    .rd(rd_ID),
+
+    .opcode(opcode_ID),
+    .funct3(funct3_ID),
+    .funct7(funct7_ID),
+
+    .RegWrite(RegWrite_ID),
+    .ALUSrc(ALUSrc_ID)
+);
+
+// ================= ID/EX =================
+reg [31:0] A_EX, B_EX, imm_EX;
+reg [4:0] rs1_EX, rs2_EX, rd_EX;
+reg [6:0] opcode_EX;
+reg [2:0] funct3_EX;
+reg [6:0] funct7_EX;
+reg RegWrite_EX, ALUSrc_EX;
+
+always @(posedge clk) begin
+    if (reset) begin
+        A_EX <= 0; B_EX <= 0; imm_EX <= 0;
+        rs1_EX <= 0; rs2_EX <= 0; rd_EX <= 0;
+        opcode_EX <= 0; funct3_EX <= 0; funct7_EX <= 0;
+        RegWrite_EX <= 0; ALUSrc_EX <= 0;
+    end else begin
+        A_EX <= reg1_ID;
+        B_EX <= reg2_ID;
+        imm_EX <= imm_ID;
+
+        rs1_EX <= rs1_ID;
+        rs2_EX <= rs2_ID;
+        rd_EX  <= rd_ID;
+
+        opcode_EX <= opcode_ID;
+        funct3_EX <= funct3_ID;
+        funct7_EX <= funct7_ID;
+
+        RegWrite_EX <= RegWrite_ID;
+        ALUSrc_EX <= ALUSrc_ID;
+    end
+end
+
+// ================= HAZARD =================
+wire forwardA, forwardB;
+
+hazard_unit HU(
+    .rs1_ID(rs1_ID),
+    .rs2_ID(rs2_ID),
+    .rs1_EX(rs1_EX),
+    .rs2_EX(rs2_EX),
+    .rd_EX(rd_EX),
+    .MemRead_EX(1'b0),
+
+    .WB_rd(WB_rd),
+    .WB_we(WB_we),
+
+    .stall(stall),
+    .forwardA(forwardA),
+    .forwardB(forwardB)
+);
+
+// ================= FORWARDING =================
+wire [31:0] A_final, B_final;
+
+assign A_final = (forwardA) ? WB_data : A_EX;
+assign B_final = (forwardB) ? WB_data : B_EX;
+
+wire [31:0] ALU_B_final;
+assign ALU_B_final = (ALUSrc_EX) ? imm_EX : B_final;
+
+// ================= EX =================
+wire [31:0] alu_result;
+
+EX_stage EX(
+    .A(A_final),
+    .B(ALU_B_final),
+    .opcode(opcode_EX),
+    .funct3(funct3_EX),
+    .funct7(funct7_EX),
+    .result(alu_result)
+);
+
+// ================= EX/WB =================
+reg [31:0] WB_data_reg;
+reg [4:0] WB_rd_reg;
+reg WB_we_reg;
+
+assign WB_data = WB_data_reg;
+assign WB_rd   = WB_rd_reg;
+assign WB_we   = WB_we_reg;
+
+always @(posedge clk) begin
+    if (reset) begin
+        WB_data_reg <= 0;
+        WB_rd_reg <= 0;
+        WB_we_reg <= 0;
+    end else begin
+        WB_data_reg <= alu_result;
+        WB_rd_reg <= rd_EX;
+        WB_we_reg <= RegWrite_EX;
+    end
+end
+
+// Prevent optimization
+assign debug_out = WB_data_reg;
+
+endmodule
